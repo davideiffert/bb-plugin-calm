@@ -25,6 +25,8 @@ import { CalmSettings } from "./src/settings-section";
 import { ALERT_HEIGHT, HelperAlertRow } from "./src/crew-alert";
 import { IDLE_TURN_MS, everyVisible, idleTurns, nextIdleTurn } from "./src/idle-turns";
 import "./src/settings-section.css";
+import "./src/working-row.css";
+import { SceneFlag } from "./src/scene-flag";
 import type { Hit, ThemeMode } from "./src/kit/types";
 
 const EASE_MS = 180;      // the strip opens and closes this fast, so the prompt box eases
@@ -147,6 +149,7 @@ function clockFor<T>(clocks: Map<string, T>, threadId: string, make: () => T): T
   return c;
 }
 const NO_CREW: CrewMember[] = [];
+const sceneFlag = new SceneFlag();
 
 function CalmStrip() {
   const composer = useComposer();
@@ -284,6 +287,15 @@ function Strip({ threadId, isRunning }: { threadId: string; isRunning: boolean }
     const t = setTimeout(() => setMounted(false), EASE_MS);
     return () => clearTimeout(t);
   }, [visible, reduced]);
+
+  // While a scene is open, bb's own "Working..." row above the chat is redundant.
+  // The page flag lets working-row.css hide it; SceneFlag keeps it on while any strip is open.
+  const sceneOpen = open && !alert;
+  const [sceneToken] = useState(() => ({}));
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-calm-scene", sceneFlag.set(sceneToken, sceneOpen));
+    return () => { document.documentElement.toggleAttribute("data-calm-scene", sceneFlag.set(sceneToken, false)); };
+  }, [sceneOpen, sceneToken]);
 
   // Shown always, the strip stays open as the scene changes; the new one fades in.
   const shownKind = useRef(kind);
