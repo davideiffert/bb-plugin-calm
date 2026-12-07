@@ -1,0 +1,8 @@
+/* bb's "Working..." row (a px-2 mt-4 flex min-h-7 line with a shining span) repeats
+   the Calm scene while a run goes. With a scene open, hide it so the chat gets
+   the space. The :not([role]) keeps bb's "Loading latest messages" row, which
+   carries role="status". This rule is tied to bb's Tailwind classes: if bb
+   changes that row, the rule stops matching and the row comes back. */
+:root[data-calm-scene] .px-2.mt-4.flex.min-h-7:has(> .animate-shine:not([role])) {
+  display: none;
+}
