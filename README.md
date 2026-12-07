@@ -30,7 +30,7 @@ Open a thread and send a message. Calm appears above the prompt box while the ag
 
 ## A new little world
 
-By default, each run gets a new scene, with no repeats until the mix has gone through them all. Pick a favorite, give each thread its own scene, or leave any scene out of the mix.
+By default, each run gets a new scene, with no repeats until the mix has gone through them all. Pick a favorite, give each thread or each project its own scene, or leave any scene out of the mix.
 
 ![All sixteen Calm scenes.](assets/launch/all-scenes.png)
 
@@ -57,7 +57,7 @@ When your agent hands work to child threads, they join the scene as helpers: she
 
 Open **Plugins → Installed plugins → Calm**.
 
-![Calm's scene chooser and feature switches.](assets/launch/settings.png)
+![Calm's settings: the Show scenes choice, the scene chooser and feature switches.](assets/launch/settings.png)
 
 Set **Show scenes** to **Always** to keep the scene up between runs, playing just as it does during work. With a new scene each run, it moves to the next scene in the mix every 3 minutes while the agent is idle, never during a run.
 

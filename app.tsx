@@ -29,6 +29,8 @@ import { CalmSettings } from "./src/settings-section";
 import { ALERT_HEIGHT, HelperAlertRow } from "./src/crew-alert";
 import { IDLE_TURN_MS, everyVisible, idleTurns, nextIdleTurn } from "./src/idle-turns";
 import "./src/settings-section.css";
+import "./src/working-row.css";
+import { SceneFlag } from "./src/scene-flag";
 import type { Hit, ThemeMode } from "./src/kit/types";
 
 const EASE_MS = 180;      // the strip opens and closes this fast, so the prompt box eases
@@ -41,7 +43,8 @@ const SETTLE_MS = 2500;
 /** A "working" strip whose composer says nothing is running for this long has missed its run-ended event. */
 const MISSED_END_MS = 10_000;
 
-interface ThreadState { mood: Mood; steps: number; crew: CrewMember[] }
+/** `projectId` is undefined until the first state read answers, and null if bb did not say. */
+interface ThreadState { mood: Mood; steps: number; crew: CrewMember[]; projectId?: string | null }
 
 /** The thread's mood, steps, and crew: fetched on open and on reconnect, then kept live. */
 function useThreadState(threadId: string): ThreadState {
@@ -56,7 +59,7 @@ function useThreadState(threadId: string): ThreadState {
     rpc.call("state_get", { threadId }).then((s) => {
       if (!live) return;
       const f = fresher.current;
-      setState((p) => ({ mood: f.mood ? p.mood : s.mood, crew: f.crew ? p.crew : s.crew, steps: f.steps ? p.steps : s.steps }));
+      setState((p) => ({ mood: f.mood ? p.mood : s.mood, crew: f.crew ? p.crew : s.crew, steps: f.steps ? p.steps : s.steps, projectId: s.projectId ?? p.projectId ?? null }));
     }, () => {});
     // Keep the server counting this thread's steps while the strip is open.
     const renew = setInterval(() => {
@@ -152,6 +155,7 @@ function clockFor<T>(clocks: Map<string, T>, threadId: string, make: () => T): T
   return c;
 }
 const NO_CREW: CrewMember[] = [];
+const sceneFlag = new SceneFlag();
 
 function CalmStrip() {
   const composer = useComposer();
@@ -226,13 +230,16 @@ function Strip({ threadId, isRunning }: { threadId: string; isRunning: boolean }
   const wrapRef = useRef<HTMLDivElement>(null);
   const skyRef = useRef<HTMLDivElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
-  const visible = (mood.kind !== "idle" || always) && !threadPrefs.off;
+  const choice = threadPrefs.scene ?? prefs.scene;
+  // "One scene per project" waits for the project, so the strip never opens
+  // on the thread's own scene and then swaps.
+  const waiting = choice === "each-project" && state.projectId === undefined;
+  const visible = (mood.kind !== "idle" || always) && !threadPrefs.off && !waiting;
   // Mounted while visible or closing; open drives the height ease.
   const [mounted, setMounted] = useState(visible);
   // With "a new one each time", the run number picks the scene. The strip
   // keeps the scene it opened with until it has fully closed.
   const lock = useRef<SceneLock | null>(null);
-  const choice = threadPrefs.scene ?? prefs.scene;
   // Shown always with "a new one each time", an idle strip moves to the next
   // scene from the mix every few minutes of the page being in view. Never
   // during a run, and never for a fixed scene, a thread's own scene, or a pin.
@@ -260,7 +267,10 @@ function Strip({ threadId, isRunning }: { threadId: string; isRunning: boolean }
   // has never run starts on the first run's scene.
   const turns = idleTurns(threadId);
   const place = Math.max(1, own.run ?? 0) + turns;
-  lock.current = lockScene(lock.current, sceneFor(threadId, choice, place, prefs.excluded), `${choice}:${turns}`, mounted, own);
+  // "One scene per project" hashes the project id from the first state read;
+  // if bb did not say, the thread stands in.
+  const projectId = choice === "each-project" ? state.projectId ?? null : null;
+  lock.current = lockScene(lock.current, sceneFor(threadId, choice, place, prefs.excluded, projectId), `${choice}:${turns}:${projectId ?? ""}`, mounted, own);
   const kind = lock.current.scene;
   motionRef.current.reduced = reduced;
   const dusk = prefs.evening;
@@ -283,6 +293,15 @@ function Strip({ threadId, isRunning }: { threadId: string; isRunning: boolean }
     const t = setTimeout(() => setMounted(false), EASE_MS);
     return () => clearTimeout(t);
   }, [visible, reduced]);
+
+  // While a scene is open, bb's own "Working..." row above the chat is redundant.
+  // The page flag lets working-row.css hide it; SceneFlag keeps it on while any strip is open.
+  const sceneOpen = open && !alert;
+  const [sceneToken] = useState(() => ({}));
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-calm-scene", sceneFlag.set(sceneToken, sceneOpen));
+    return () => { document.documentElement.toggleAttribute("data-calm-scene", sceneFlag.set(sceneToken, false)); };
+  }, [sceneOpen, sceneToken]);
 
   // Shown always, the strip stays open as the scene changes; the new one fades in.
   const shownKind = useRef(kind);
